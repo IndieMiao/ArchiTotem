@@ -5,6 +5,8 @@ local author = GetAddOnMetadata("ArchiTotem", "Author")
 
 local _, class = UnitClass("player")
 local CLOCK_UPDATE_RATE = 0.1
+local POPOUT_HIDE_DELAY = 0.15
+local popoutHideAt
 
 ArchiTotemCasted = nil
 ArchiTotemCastedTotem = nil
@@ -460,23 +462,13 @@ function ArchiTotem_OnDragStop()
 end
 
 function ArchiTotem_OnEnter()
+    local expandedElement = string.sub(this:GetName(), 18, -2)
     if ArchiTotem_Options["Appearance"].allonmouseover == true then
-        for _, v in totemElements do
-            local threeLetterElement = string.sub(v, 1, 3)
-            for i = 1, ArchiTotem_Options[threeLetterElement].max do
-                _G["ArchiTotemButton_" .. v .. i]:Show()
-            end
-        end
-    else
-        local totemElement = string.sub(this:GetName(), 1, -2)
-        local maxOfElement = string.sub(this:GetName(), 18, 20)
-        for i = 2, ArchiTotem_Options[maxOfElement].max do
-            local button = _G[totemElement .. i]
-            if button then
-                button:Show()
-            end
-        end
+        expandedElement = "all"
     end
+    ArchiTotem_UpdateShown(expandedElement)
+    popoutHideAt = nil
+    ArchiTotemFrame:SetScript("OnUpdate", nil)
 
     if ArchiTotem_Options["Appearance"].showtooltips == true then
         if ArchiTotem_TotemData[this:GetName()] then
@@ -502,7 +494,30 @@ function ArchiTotem_GetSpellId(spell)
 end
 
 function ArchiTotem_OnLeave()
+    -- Allow the next button to receive OnEnter before hiding the popout.
+    popoutHideAt = GetTime() + POPOUT_HIDE_DELAY
+    ArchiTotemFrame:SetScript("OnUpdate", ArchiTotem_OnPopoutUpdate)
+end
+
+function ArchiTotem_OnPopoutUpdate()
+    if not popoutHideAt or GetTime() < popoutHideAt then
+        return
+    end
+
+    for _, element in ipairs(totemElements) do
+        local elementKey = string.sub(element, 1, 3)
+        for i = 1, ArchiTotem_Options[elementKey].max do
+            local button = _G["ArchiTotemButton_" .. element .. i]
+            if button and button:IsVisible() and MouseIsOver(button) then
+                popoutHideAt = GetTime() + POPOUT_HIDE_DELAY
+                return
+            end
+        end
+    end
+
     ArchiTotem_UpdateShown()
+    popoutHideAt = nil
+    ArchiTotemFrame:SetScript("OnUpdate", nil)
 end
 
 function ArchiTotem_OnClick()
@@ -605,11 +620,11 @@ function ArchiTotem_UpdateTextures()
     end
 end
 
-function ArchiTotem_UpdateShown()
+function ArchiTotem_UpdateShown(expandedElement)
     for k, v in totemElements do
         local threeLetterElement = string.sub(v, 1, 3)
         for i = 1, ArchiTotem_Options[threeLetterElement].max do
-            if i <= ArchiTotem_Options[threeLetterElement].shown then
+            if i <= ArchiTotem_Options[threeLetterElement].shown or expandedElement == v or expandedElement == "all" then
                 _G["ArchiTotemButton_" .. v .. i]:Show()
             else
                 _G["ArchiTotemButton_" .. v .. i]:Hide()
